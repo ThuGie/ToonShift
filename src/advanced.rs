@@ -92,8 +92,8 @@ fn import_reading(
     // An inactive P1 tariff can omit its instantaneous flow. Counter totals
     // still require both tariffs so the archive keeps a consistent baseline.
     let flow = match (selected.flow, other.flow) {
-        (Some(a), Some(b)) => sum(Some(a), Some(b)),
-        (a, b) => a.or(b).filter(|value| *value >= 0.0),
+        (Some(a), Some(b)) => Some(a + b).filter(|value| value.is_finite()),
+        (a, b) => a.or(b).filter(|value| value.is_finite()),
     };
     Some((flow, sum(selected.total, other.total)))
 }
@@ -673,6 +673,18 @@ mod tests {
             super::import_reading(&channels, &channels[2]),
             Some((Some(506.0), Some(3000.0)))
         );
+        channels[0].flow = Some(-250.0);
+        assert_eq!(
+            super::import_reading(&channels, &channels[0]),
+            Some((Some(-250.0), Some(3000.0)))
+        );
+        channels[2].flow = Some(0.0);
+        assert_eq!(
+            super::import_reading(&channels, &channels[2]),
+            Some((Some(-250.0), Some(3000.0)))
+        );
+        channels[0].flow = Some(506.0);
+        channels[2].flow = None;
         channels[2].total = None;
         assert_eq!(
             super::import_reading(&channels, &channels[0]),
