@@ -23,6 +23,18 @@ pub struct Phone {
     read_only: bool,
 }
 
+impl Phone {
+    fn grant(&self) -> api::Grant {
+        if self.read_only {
+            api::Grant::Read
+        } else if self.name == HOME_CONTROL_CLIENT {
+            api::Grant::Setpoint
+        } else {
+            api::Grant::Control
+        }
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 struct Identity {
     address: Ipv4Addr,
@@ -30,6 +42,9 @@ struct Identity {
     key: Vec<u8>,
     phones: Vec<Phone>,
 }
+
+// ToonShift Home uses this pairing name for its separate thermostat credential.
+const HOME_CONTROL_CLIENT: &str = "ToonShift Home control";
 
 struct Pending {
     secret: String,
@@ -217,7 +232,12 @@ impl Remote {
                 .filter(|p| p.expires > Instant::now())
             {
                 if let Some((phone, code)) = &pair.phone {
-                    view.approval = Some((phone.name.clone(), code.clone(), phone.read_only));
+                    let label = match phone.grant() {
+                        api::Grant::Read => "Allow read access",
+                        api::Grant::Setpoint => "Allow temperature changes",
+                        api::Grant::Control => "Allow control",
+                    };
+                    view.approval = Some((phone.name.clone(), code.clone(), label));
                 } else {
                     view.qr = Some(json!({"v":1,"host":identity.address.to_string(),"pin":format!("{:x}", Sha256::digest(&identity.cert)),
                         "secret":pair.secret,"id":pair.id}).to_string());
@@ -288,13 +308,7 @@ impl Remote {
             .iter()
             .find(|phone| phone.id == id)?;
         let hash = format!("{:x}", Sha256::digest(secret.as_bytes()));
-        api::equal_secret(hash.as_bytes(), phone.verifier.as_bytes()).then_some(
-            if phone.read_only {
-                api::Grant::Read
-            } else {
-                api::Grant::Control
-            },
-        )
+        api::equal_secret(hash.as_bytes(), phone.verifier.as_bytes()).then(|| phone.grant())
     }
 
     fn listen(self: Arc<Self>, commands: Sender<Work>, events: Arc<api::Events>) {
@@ -605,6 +619,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn existing_home_control_pairing_gets_setpoint_scope() {
+        let mut phone: Phone = serde_json::from_value(json!({
+            "id": "home",
+            "name": "ToonShift Home control",
+            "verifier": "fixture"
+        }))
+        .unwrap();
+        assert!(phone.grant() == api::Grant::Setpoint);
+        phone.read_only = true;
+        assert!(phone.grant() == api::Grant::Read);
+    }
+
+    #[test]
     fn lan_firewall_rejects_public_ranges_and_noncontiguous_masks() {
         assert_eq!(
             private_subnet("192.168.137.88".parse().unwrap(), 0xffffff00).as_deref(),
@@ -657,7 +684,7 @@ mod tests {
             remote.claim(generation, claim.to_string().as_bytes()).0,
             "202 Accepted"
         );
-        assert!(remote.view().approval.unwrap().2);
+        assert_eq!(remote.view().approval.unwrap().2, "Allow read access");
         remote.approve().unwrap();
         assert!(matches!(
             remote.authorize(generation, &token),

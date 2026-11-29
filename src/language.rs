@@ -441,6 +441,7 @@ impl Language {
             "Remote access could not start. Check the LAN address." => {
                 "Externe toegang kon niet starten. Controleer het LAN-adres."
             }
+            "Allow temperature changes" => "Temperatuur wijzigen",
             "Allow control" => "Bediening toestaan",
             "Allow read access" => "Leestoegang toestaan",
             "Scan with ToonShift Android" => "Scan met ToonShift Android",

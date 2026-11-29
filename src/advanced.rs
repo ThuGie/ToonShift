@@ -89,10 +89,13 @@ fn import_reading(
             .map(|(a, b)| a + b)
             .filter(|sum| sum.is_finite() && *sum >= 0.0)
     };
-    Some((
-        sum(selected.flow, other.flow),
-        sum(selected.total, other.total),
-    ))
+    // An inactive P1 tariff can omit its instantaneous flow. Counter totals
+    // still require both tariffs so the archive keeps a consistent baseline.
+    let flow = match (selected.flow, other.flow) {
+        (Some(a), Some(b)) => sum(Some(a), Some(b)),
+        (a, b) => a.or(b).filter(|value| *value >= 0.0),
+    };
+    Some((flow, sum(selected.total, other.total)))
 }
 
 pub fn meter_flows(sources: &MeterSources) -> Result<MeterFlows, String> {
@@ -664,6 +667,17 @@ mod tests {
             Some((Some(506.0), Some(3000.0)))
         );
         assert_eq!(super::import_reading(&channels, &channels[1]), None);
+        let mut channels = channels;
+        channels[2].flow = None;
+        assert_eq!(
+            super::import_reading(&channels, &channels[2]),
+            Some((Some(506.0), Some(3000.0)))
+        );
+        channels[2].total = None;
+        assert_eq!(
+            super::import_reading(&channels, &channels[0]),
+            Some((Some(506.0), None))
+        );
     }
 
     #[test]

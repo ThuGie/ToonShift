@@ -3920,7 +3920,7 @@ impl Ui {
             Action::Settings,
         );
         let Some(remote) = view.remote else { return };
-        if let Some((name, code, read_only)) = &remote.approval {
+        if let Some((name, code, label)) = &remote.approval {
             self.text(
                 56,
                 219,
@@ -3940,11 +3940,7 @@ impl Ui {
             );
             self.button(
                 Rect(706, 463, 256, 55),
-                if *read_only {
-                    "Allow read access"
-                } else {
-                    "Allow control"
-                },
+                label,
                 p,
                 true,
                 Action::RemoteApprove,
@@ -4480,7 +4476,7 @@ pub struct RemoteView {
     pub address: Option<std::net::Ipv4Addr>,
     pub addresses: Vec<std::net::Ipv4Addr>,
     pub qr: Option<String>,
-    pub approval: Option<(String, String, bool)>,
+    pub approval: Option<(String, String, &'static str)>,
     pub phones: Vec<(String, String)>,
 }
 

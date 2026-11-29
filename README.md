@@ -26,6 +26,17 @@ rustup target add armv7-unknown-linux-musleabihf
 cargo build --locked --release --target armv7-unknown-linux-musleabihf
 ```
 
+On Windows, build the same ARM target locally with Zig and cargo-zigbuild. With Rust and Python on PATH, run these PowerShell commands.
+
+```powershell
+rustup target add armv7-unknown-linux-musleabihf
+python -m pip install ziglang==0.15.2
+cargo install cargo-zigbuild --locked --version 0.24.1
+$zigDirectory = python -c "import pathlib, ziglang; print(pathlib.Path(ziglang.__file__).parent)"
+$env:Path = "$zigDirectory;$env:Path"
+cargo zigbuild --locked --release --target armv7-unknown-linux-musleabihf
+```
+
 Configure an SSH host alias named `toon` with the device's host key pinned. The following expects a rooted Toon with SSH and legacy SCP available.
 
 ```sh

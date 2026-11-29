@@ -330,6 +330,7 @@ struct Credentials {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Grant {
     Read,
+    Setpoint,
     Control,
 }
 
@@ -525,7 +526,10 @@ pub(crate) fn handle_with(
     let Some(grant) = authorize(token) else {
         return Ok(("401 Unauthorized", json!({"error":"Bearer token required"})));
     };
-    if grant == Grant::Read && method != "GET" {
+    let permitted = method == "GET"
+        || grant == Grant::Control
+        || (grant == Grant::Setpoint && method == "PUT" && path == "/v1/setpoint");
+    if !permitted {
         return Ok((
             "403 Forbidden",
             json!({"error":"Control permission required"}),
@@ -834,6 +838,33 @@ mod tests {
         std::fs::remove_file(file).unwrap();
         assert_eq!(request("GET", "/v1/telemetry"), "401 Unauthorized");
         std::fs::remove_dir(path).unwrap();
+    }
+
+    #[test]
+    fn setpoint_grant_rejects_other_writes() {
+        let (commands, receiver) = mpsc::channel();
+        drop(receiver);
+        let events = Events::default();
+        let request = |method, route| {
+            let body = r#"{"centi_celsius":2050}"#;
+            let request = format!(
+                "{method} {route} HTTP/1.1\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            );
+            handle_with(
+                &mut request.as_bytes(),
+                |_| Some(Grant::Setpoint),
+                |_, _, _, _| None,
+                &commands,
+                &events,
+            )
+            .unwrap()
+            .0
+        };
+        assert_eq!(request("PUT", "/v1/setpoint"), "503 Service Unavailable");
+        assert_eq!(request("PUT", "/v1/program"), "403 Forbidden");
+        assert_eq!(request("PUT", "/v1/preset"), "403 Forbidden");
+        assert_eq!(request("GET", "/v1/energy/live"), "200 OK");
     }
 
     #[test]
